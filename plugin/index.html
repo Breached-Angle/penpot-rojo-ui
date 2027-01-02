@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Penpot to Rojo</title>
+<style>
+  body { margin: 18px; background: #101725; color: #fff; font: 14px/1.4 system-ui; }
+  small { color: #9eafc6; letter-spacing: .12em; }
+  h3 { margin: 5px 0 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  button { width: 100%; padding: 10px; border: 0; border-radius: 6px; background: #49ebff;
+           color: #101725; font-weight: bold; cursor: pointer; }
+  button:disabled { opacity: .45; cursor: default; }
+  p { font-size: 13px; overflow-wrap: anywhere; }
+</style>
+<small>SELECTED BOARD</small>
+<h3>Waiting for Penpot…</h3>
+<button disabled>Download JSON</button>
+<p role="status"></p>
+<script>
+  const title = document.querySelector("h3");
+  const button = document.querySelector("button");
+  const note = document.querySelector("p");
+  button.onclick = () => parent.postMessage({ type: "export" }, "*");
+  window.addEventListener("message", ({ source, data }) => {
+    if (source !== parent || !data) return;
+    if (data.type === "selection") {
+      title.textContent = data.name ?? "Select one board";
+      button.disabled = data.name == null;
+      note.textContent = button.disabled ? "Select the board itself in Layers." : "Save in design/exports/";
+    } else if (data.type === "error") {
+      note.textContent = data.message;
+    } else if (data.type === "download") {
+      const stem = data.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().replace(/\.+$/, "");
+      const link = document.createElement("a");
+      link.download = (stem || "board") + ".json";
+      link.href = URL.createObjectURL(new Blob([data.data], { type: "application/json" }));
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(link.href), 30000);
+      note.textContent = "Download requested for " + link.download;
+    }
+  });
+  parent.postMessage({ type: "ready" }, "*");
+</script>
+</html>
