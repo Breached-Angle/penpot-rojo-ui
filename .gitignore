@@ -9,3 +9,15 @@ __pycache__/
 .venv/
 .pipeline.lock*
 design/assets/*.png
+*.pyc
+*.log
+*.tmp
+*.bak
+.DS_Store
+Thumbs.db
+.pytest_cache/
+src/StarterGui/Generated/*
+!src/StarterGui/Generated/.gitkeep
+design/exports/tmp????????
+design/assets/tmp????????
+design/tmp????????

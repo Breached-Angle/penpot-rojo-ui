@@ -60,6 +60,10 @@ class PipelineTests(unittest.TestCase):
         self.assertEqual(len(cache["_sha256"]), 2)
         self.assertEqual(cache["copy.png"], "rbxassetid://11")
 
+    def test_placeholder_credentials_disable_uploads(self):
+        (self.root / ".env").write_text("ROBLOX_API_KEY=your_api_key\nROBLOX_CREATOR_ID=your_numeric_user_id\n")
+        self.assertEqual(uploader.credentials(self.root), (None, None))
+
     def test_cors_and_bad_requests(self):
         origin = "https://design.penpot.app"
         with urlopen(Request(self.url, method="OPTIONS", headers={"Origin": origin})) as r:

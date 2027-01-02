@@ -130,7 +130,7 @@ def layout(node, layer, w, h):
     return True
 
 
-def emit(parent, layer, pw, ph, assets, order=None):
+def emit(parent, layer, pw, ph, assets, order=None, *, root_board=False, text_limits=True):
     name = layer["name"]
     w, h = dimensions(layer)
     fills = layer.get("fills") or [layer.get("fill", {})]
@@ -141,10 +141,14 @@ def emit(parent, layer, pw, ph, assets, order=None):
         image = image or f.get("fillImage") or f.get("image")
         if f.get("type", "").lower() == "image":
             image = image or f
-    kind = classify(layer, image)
+    kind = "Frame" if root_board else classify(layer, image)
+    text_limits = layer.get("textSizeConstraint", text_limits)
     node, p = item(parent, kind, name)
     prop(p, "UDim2", "Size", scale(w / pw, h / ph))
-    if order is None:
+    if root_board:
+        prop(p, "Vector2", "AnchorPoint", {"X": 0.5, "Y": 0.5})
+        prop(p, "UDim2", "Position", scale(0.5, 0.5))
+    elif order is None:
         prop(p, "UDim2", "Position", scale(layer.get("x", 0) / pw, layer.get("y", 0) / ph))
     else:
         prop(p, "int", "LayoutOrder", order)
@@ -168,7 +172,18 @@ def emit(parent, layer, pw, ph, assets, order=None):
         prop(p, "token", "Font", 4)  # SourceSansBold
         ink = layer.get("textColor") or (color if kind == "TextLabel" else None)
         prop(p, "Color3", "TextColor3", rgb(ink or "#fff"))
+        if text_limits is not False:
+            limits = {} if text_limits is True else text_limits
+            if not isinstance(limits, dict):
+                raise ValueError(f"{name}: textSizeConstraint must be boolean or an object")
+            low, high = limits.get("min", 12), limits.get("max", 72)
+            if type(low) is not int or type(high) is not int or not 1 <= low <= high:
+                raise ValueError(f"{name}: expected positive integer text limits, min <= max")
+            _, sizes = item(node, "UITextSizeConstraint")
+            prop(sizes, "int", "MinTextSize", low)
+            prop(sizes, "int", "MaxTextSize", high)
     if kind.startswith("Image"):
+        prop(p, "token", "ScaleType", 3)  # Fit
         if isinstance(image, dict):
             image = image.get("name") or image.get("file") or image.get("src")
         uri = assets.get(name) or assets.get(image)
@@ -181,20 +196,33 @@ def emit(parent, layer, pw, ph, assets, order=None):
         prop(p, "token", "AutomaticCanvasSize", 2)  # Y
         prop(p, "UDim2", "CanvasSize", scale(0, 0))
         prop(p, "int", "ScrollBarThickness", 6)
-    if name.lower().endswith("_ratio"):
+    if root_board or kind.startswith("Image") or name.lower().endswith("_ratio"):
         _, constraint = item(node, "UIAspectRatioConstraint")
         prop(constraint, "float", "AspectRatio", w / h)
+        prop(constraint, "token", "AspectType", 0)  # FitWithinMaxSize
     decorate(node, layer, fill, w, h)
+    if root_board and image:
+        # Keep the board a Frame. Put its layout and children inside the fitted image.
+        background = dict(name="Background_img", width=w, height=h, image=image,
+                          children=layer.get("children", []))
+        for key in ("layout", "gap", "padding", "direction"):
+            if key in layer:
+                background[key] = layer[key]
+        background_assets = dict(assets, Background_img=assets.get(name))
+        emit(node, background, w, h, background_assets, text_limits=text_limits)
+        return
     managed = layout(node, layer, w, h)
     for i, child in enumerate(layer.get("children", [])):
-        emit(node, child, w, h, assets, i if managed else None)
+        emit(node, child, w, h, assets, i if managed else None, text_limits=text_limits)
 
 
 def convert(board, assets):
     root = ET.Element("roblox", version="4")
     screen, props = item(root, "ScreenGui", board["name"])
     prop(props, "token", "ZIndexBehavior", 1)  # Sibling
-    emit(screen, dict(board, x=0, y=0), *dimensions(board), assets)
+    prop(props, "token", "ScreenInsets", 2)  # CoreUISafeInsets
+    prop(props, "token", "SafeAreaCompatibility", 0)  # None
+    emit(screen, board, *dimensions(board), assets, root_board=True)
     for i, node in enumerate(root.iter("Item")):
         node.set("referent", f"RBX{i}")
     ET.indent(root)

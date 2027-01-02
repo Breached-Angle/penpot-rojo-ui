@@ -14,10 +14,13 @@ Every layer in Penpot MUST follow these naming conventions so the converter emit
 | Everything else (rectangles, groups, boards) | `Frame` | `BorderSizePixel = 0` |
 
 ## 2. Layout & Responsive Sizing
+
+The root is always a centered Frame inside CoreUISafeInsets. It fits the board's aspect ratio. ImageLabel and ImageButton use Fit and lock their own layer ratios. Text scales with inherited textSizeConstraint limits (12–72 by default). See the [README](README.md) for overrides.
+
 - **No hardcoded pixel sizes for containers:** Always convert Position and Size using `UDim2.fromScale(x / parentW, y / parentH)`.
 - **Aspect Ratios:** Any layer ending with `_ratio` receives a `UIAspectRatioConstraint` matching `width / height`.
 - **Lists & Grids:** Penpot flex/grid containers emit `UIListLayout` or `UIGridLayout` + `UIPadding` instead of static child positions.
-- **Rotation:** Preserve layer rotation as Roblox `Rotation` (used for slanted *Apex / Dirt / Underground* cards).
+- **Rotation:** Preserve layer rotation as Roblox `Rotation`.
 - **Styling:**
   - Corner radius → `UICorner` (`CornerRadius = UDim.new(0, radius)`)
   - Stroke/border → `UIStroke` (`Color`, `Thickness`, `ApplyStrokeMode = Border`)

@@ -31,7 +31,11 @@ def credentials(root):
         for line in env.read_text(encoding="utf-8-sig").splitlines():
             name, _, value = line.partition("=")
             values[name.strip()] = value.strip().strip("'\"")
-    return values.get("ROBLOX_API_KEY"), values.get("ROBLOX_CREATOR_ID")
+    key = values.get("ROBLOX_API_KEY")
+    creator = values.get("ROBLOX_CREATOR_ID")
+    if key == "your_api_key" or creator == "your_numeric_user_id":
+        return None, None
+    return key, creator
 
 
 def upload(name, data, key, creator):
