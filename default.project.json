@@ -1,0 +1,16 @@
+{
+  "name": "Racing_Racers",
+  "tree": {
+    "$className": "DataModel",
+    "$ignoreUnknownInstances": true,
+    "StarterGui": {
+      "$className": "StarterGui",
+      "$ignoreUnknownInstances": true,
+      "Generated": { "$path": "src/StarterGui/Generated" },
+      "Controllers": {
+        "$path": "src/StarterGui/Controllers",
+        "$ignoreUnknownInstances": true
+      }
+    }
+  }
+}
