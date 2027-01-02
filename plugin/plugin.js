@@ -43,7 +43,7 @@ function layoutOf(shape) {
     gap: (column ? spec.rowGap : spec.columnGap) ?? 0, padding };
 }
 
-function exportNode(shape, parent) {
+function exportNode(shape, parent, images) {
   const { name, type, width, height } = shape;
   const node = {
     name, type, width, height,
@@ -65,7 +65,15 @@ function exportNode(shape, parent) {
     node[type === "text" ? "textColor" : "fill"] = rgb(fill.fillColor);
   }
   const image = fills.find(f => f.fillImage)?.fillImage;
-  if (image) node.image = image.name || name;
+  if (image) {
+    node.image = image.name || name;
+    if (images) {
+      // Shape.export renders the visible layer, so keep different crops separate.
+      const stem = node.image.replace(/\.[^.]+$/, "").replace(/[^a-z0-9_-]/gi, "_").slice(0, 70);
+      node.image = (stem || "image") + "-" + shape.id + ".png";
+      images.push({ shape, name: node.image });
+    }
+  }
   const radius = shape.borderRadius;
   if (Number.isFinite(radius) && radius > 0) node.cornerRadius = radius;
   const stroke = shape.strokes?.[0];
@@ -78,7 +86,7 @@ function exportNode(shape, parent) {
   }
   if (type === "board" || type === "group") {
     node.children = shape.children.filter(child => !child.hidden)
-      .map(child => exportNode(child, shape));
+      .map(child => exportNode(child, shape, images));
   }
   return node;
 }
@@ -93,17 +101,33 @@ function refresh() {
   penpot.ui.sendMessage({ type: "selection", name: board?.name ?? null });
 }
 
-penpot.ui.onMessage(message => {
+penpot.ui.onMessage(async message => {
   if (message?.type === "ready") return refresh();
-  if (message?.type !== "export") return;
+  if (message?.type !== "export" && message?.type !== "send") return;
   try {
     const board = selection();
     if (!board) throw new Error("Select exactly one board in Penpot.");
+    if (message.type === "send") {
+      const jobs = [];
+      const tree = exportNode(board, null, jobs);
+      const images = [];
+      for (const { shape, name } of jobs) {
+        const bytes = await shape.export({ type: "png", scale: 1 });
+        // A binary string avoids millions of boxed numbers in the UI message.
+        let binary = "";
+        for (let i = 0; i < bytes.length; i += 16384) {
+          binary += String.fromCharCode(...bytes.slice(i, i + 16384));
+        }
+        images.push({ name, binary });
+      }
+      penpot.ui.sendMessage({ type: "send", board: tree, images });
+      return;
+    }
     const data = JSON.stringify(exportNode(board), null, 2) + "\n";
     penpot.ui.sendMessage({ type: "download", name: board.name, data });
   } catch (error) {
     penpot.ui.sendMessage({ type: "error", message: error.message });
   }
 });
-penpot.ui.open("Penpot to Rojo", "", { width: 350, height: 215 });
+penpot.ui.open("Penpot to Rojo", "", { width: 350, height: 285 });
 penpot.on("selectionchange", refresh);

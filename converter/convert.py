@@ -172,6 +172,8 @@ def emit(parent, layer, pw, ph, assets, order=None):
         if isinstance(image, dict):
             image = image.get("name") or image.get("file") or image.get("src")
         uri = assets.get(name) or assets.get(image)
+        if not isinstance(uri, str):
+            uri = None
         if not uri:
             print(f"Warning: missing asset for {name} ({image})", file=sys.stderr)
         prop(p, "Content", "Image", {"url": uri} if uri else {"null": ""})
@@ -208,6 +210,7 @@ def read(path):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("board", nargs="?", help="Export filename (default: all boards)")
+    parser.add_argument("--watch", action="store_true", help="Watch JSON and PNG changes")
     args = parser.parse_args()
     paths = sorted(EXPORTS.glob("*.json"))
     if args.board:
@@ -217,6 +220,14 @@ def main():
         if path.resolve().parent != EXPORTS.resolve() or path.suffix != ".json":
             parser.error("Expected a JSON file in design/exports/")
         paths = [path]
+    if args.watch:
+        sys.path.insert(0, str(ROOT))
+        from pipeline import watch
+        try:
+            watch(ROOT, paths[0] if args.board else None)
+        except KeyboardInterrupt:
+            pass
+        return
     if not paths:
         parser.error("No JSON boards in design/exports/")
     try:

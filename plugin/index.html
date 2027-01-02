@@ -8,26 +8,60 @@
   h3 { margin: 5px 0 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   button { width: 100%; padding: 10px; border: 0; border-radius: 6px; background: #49ebff;
            color: #101725; font-weight: bold; cursor: pointer; }
+  #send { margin-bottom: 8px; }
+  #download { background: #dce6f8; }
   button:disabled { opacity: .45; cursor: default; }
   p { font-size: 13px; overflow-wrap: anywhere; }
 </style>
 <small>SELECTED BOARD</small>
 <h3>Waiting for Penpot…</h3>
-<button disabled>Download JSON</button>
+<button id="send" disabled>Send to Studio</button>
+<button id="download" disabled>Download JSON</button>
 <p role="status"></p>
 <script>
   const title = document.querySelector("h3");
-  const button = document.querySelector("button");
+  const button = document.querySelector("#download");
+  const send = document.querySelector("#send");
+  let busy = false;
+  function sending(value) {
+    busy = value;
+    send.disabled = busy || button.disabled;
+  }
+  send.onclick = () => {
+    sending(true);
+    note.textContent = "Rendering layers and building model…";
+    parent.postMessage({ type: "send" }, "*");
+  };
   const note = document.querySelector("p");
   button.onclick = () => parent.postMessage({ type: "export" }, "*");
-  window.addEventListener("message", ({ source, data }) => {
+  window.addEventListener("message", async ({ source, data }) => {
     if (source !== parent || !data) return;
     if (data.type === "selection") {
       title.textContent = data.name ?? "Select one board";
       button.disabled = data.name == null;
-      note.textContent = button.disabled ? "Select the board itself in Layers." : "Save in design/exports/";
+      sending(busy);
+      if (busy) return;
+      note.textContent = button.disabled ? "Select the board itself in Layers." : "Ready to send or download.";
     } else if (data.type === "error") {
+      sending(false);
       note.textContent = data.message;
+    } else if (data.type === "send" && busy) {
+      try {
+        const images = data.images.map(({ name, binary }) => ({ name, data: btoa(binary) }));
+        const response = await fetch("http://127.0.0.1:4401/export", {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "X-Pipeline-Token": "__PIPELINE_TOKEN__" },
+          body: JSON.stringify({ board: data.board, images }),
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error);
+        note.textContent = "Built " + result.model + (result.skipped.length ?
+          ". Uploads skipped: " + result.skipped.length + ". Check .env." : ". Rojo can sync it now.");
+      } catch (error) {
+        note.textContent = error.message + " Try Download JSON.";
+      } finally {
+        sending(false);
+      }
     } else if (data.type === "download") {
       const stem = data.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_").trim().replace(/\.+$/, "");
       const link = document.createElement("a");
